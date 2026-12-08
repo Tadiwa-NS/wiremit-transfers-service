@@ -1,0 +1,13 @@
+# Real settings and passwords. Never commit these (.env.example is the safe copy).
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
