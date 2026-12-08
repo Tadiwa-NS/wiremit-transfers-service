@@ -1,2 +1,4 @@
-# Tools needed to run the tests.
-pytest==9.2.0
+# Everything needed to run the tests: the API's own libraries, plus these.
+-r requirements.txt
+pytest==9.2.0             # the test runner
+httpx2==2.18.1            # lets the tests send requests to the API

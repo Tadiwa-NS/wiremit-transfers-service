@@ -1,0 +1,6 @@
+# Libraries the API needs to run. Versions are pinned (fixed), so the
+# service behaves the same on every machine and in Docker.
+fastapi==0.165.2          # the web framework: endpoints and input checking
+uvicorn[standard]==0.56.0 # the server that runs the FastAPI app
+psycopg[binary]==3.3.10   # the PostgreSQL driver
+python-dotenv==1.2.4      # loads settings from a local .env file
