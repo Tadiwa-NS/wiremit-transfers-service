@@ -1,0 +1,13 @@
+# Files Docker must NOT copy into the image.
+
+# Real settings and passwords: these are passed in when the container starts.
+.env
+
+# Not needed to run the API.
+.git/
+.github/
+.venv/
+tests/
+__pycache__/
+.pytest_cache/
+*.md

@@ -1,0 +1,100 @@
+# =============================================================================
+# ci.yml  (Task 4)
+# Continuous Integration: GitHub runs this automatically on every push.
+# If a change breaks something, the commit gets a red cross within minutes.
+#
+# Two jobs run side by side:
+#   test    runs all the automated tests against a real PostgreSQL database
+#   docker  builds the image and proves `docker compose up` gives a healthy service
+# =============================================================================
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+
+  # ---------------------------------------------------------------------------
+  # Job 1: run the tests
+  # ---------------------------------------------------------------------------
+  test:
+    runs-on: ubuntu-latest
+
+    # These settings are for a throwaway database that exists only while this
+    # job runs. It holds no real data, so the password here is not a secret.
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: wiremit
+      DB_USER: wiremit
+      DB_PASSWORD: ci-only-password
+
+    # A "service" is a helper container GitHub starts next to the job.
+    # Here it is PostgreSQL, because the API tests use a real database.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: wiremit
+          POSTGRES_USER: wiremit
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        # Wait until the database is ready before the steps below start.
+        options: >-
+          --health-cmd "pg_isready -h localhost -U wiremit -d wiremit"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip          # reuse downloaded libraries between runs
+
+      - name: Install the libraries
+        run: pip install -r requirements-dev.txt
+
+      - name: Run the tests
+        run: pytest -v
+
+  # ---------------------------------------------------------------------------
+  # Job 2: prove the Docker setup works from scratch
+  # ---------------------------------------------------------------------------
+  docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Create the settings file
+        run: cp .env.example .env
+
+      - name: Start the service
+        # --wait returns only when both containers pass their health checks.
+        run: docker compose up --build --detach --wait
+
+      - name: Check the health endpoint
+        run: curl --fail http://localhost:8000/health
+
+      - name: Create a transfer through the running service
+        run: |
+          curl --fail -X POST http://localhost:8000/transfers \
+            -H "Content-Type: application/json" \
+            -d '{"customerId": 1, "recipientId": 1, "amount": 100}'
+
+      - name: Show the logs if anything failed
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop the service
+        if: always()
+        run: docker compose down --volumes

@@ -1,0 +1,79 @@
+# =============================================================================
+# docker-compose.yml  (Task 4)
+# Starts the whole service with one command:
+#
+#     docker compose up --build
+#
+# It runs two containers: "db" (PostgreSQL) and "api" (our FastAPI service).
+# Settings such as the password come from the .env file (see .env.example).
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # db: the PostgreSQL database
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:17-alpine
+    environment:
+      # The official image creates this database and user on first start.
+      # The ":?" part stops with a clear message if .env is missing.
+      POSTGRES_DB: ${DB_NAME:?Copy .env.example to .env first}
+      POSTGRES_USER: ${DB_USER:?Copy .env.example to .env first}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env first}
+      # Use Harare time, so "this month" in queries.sql means the month
+      # as a person in Zimbabwe sees it.
+      TZ: Africa/Harare
+    volumes:
+      # Any .sql file placed in /docker-entrypoint-initdb.d is run
+      # automatically the FIRST time the database starts, in name order.
+      # The 01- and 02- prefixes make sure the tables are created before
+      # the sample data is loaded.
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      # Makes the three report queries easy to run (see the README).
+      - ./db/queries.sql:/queries.sql:ro
+      # A named volume keeps the data when the container is restarted.
+      # `docker compose down -v` deletes it, for a completely fresh start.
+      - db-data:/var/lib/postgresql/data
+    ports:
+      # Lets tools on your own machine (the tests, psql) reach the database.
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      # "Is the database ready to accept connections?" Checked over the
+      # network (-h localhost) so it only passes once the schema and sample
+      # data have finished loading.
+      test: ["CMD-SHELL", "pg_isready -h localhost -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # ---------------------------------------------------------------------------
+  # api: our service, built from the Dockerfile in this folder
+  # ---------------------------------------------------------------------------
+  api:
+    build: .
+    environment:
+      # Inside Docker, the database is reached by its service name ("db"),
+      # not "localhost", and always on PostgreSQL's own port.
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        # Wait until the database passes its health check before starting.
+        condition: service_healthy
+    healthcheck:
+      # Call our own /health endpoint. (The slim image has no curl, so we
+      # use Python, which is already there.)
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
